@@ -252,7 +252,7 @@ export function crearFilaPedido(
               ${formatearFecha(pedido.createdAt)}
             </span>
 
-            <span class="text-base font-semibold text-slate-700">
+            <span class="pedido-hora text-base font-semibold text-slate-700">
               ${formatearHora(pedido.createdAt)}
             </span>
           </div>
@@ -321,7 +321,7 @@ export function crearFilaPedido(
 
       <td class="px-5 py-4">
         <span
-          class="inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${
+          class="pedido-estado-badge inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${
             estado?.clase ?? "bg-slate-100 text-slate-600"
           }"
         >
@@ -418,7 +418,7 @@ export function crearTarjetaPedido(
   return `
     <article
       aria-busy="${Boolean(accionEnCurso)}"
-      class="rounded-xl border ${accionEnCurso ? "border-cyan-300 bg-cyan-50/30" : "border-slate-200 bg-white"} shadow-sm"
+      class="pedido-card rounded-xl border ${accionEnCurso ? "border-cyan-300 bg-cyan-50/30" : "border-slate-200 bg-white"} shadow-sm"
     >
       <div class="flex items-start gap-3 p-4">
         <button
@@ -439,7 +439,7 @@ export function crearTarjetaPedido(
               </span>
             </div>
             <span
-              class="shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium ${
+              class="pedido-estado-badge shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
                 estado?.clase ?? "bg-slate-100 text-slate-600"
               }"
             >
@@ -463,7 +463,7 @@ export function crearTarjetaPedido(
           }
 
           <div class="mt-3 flex items-center justify-between gap-2">
-            <span class="text-xs font-medium text-slate-600">${servicio}</span>
+            <span class="pedido-card-servicio text-xs font-medium text-slate-600">${servicio}</span>
             <span
               class="material-symbols-rounded text-lg leading-none text-slate-400"
               aria-hidden="true"

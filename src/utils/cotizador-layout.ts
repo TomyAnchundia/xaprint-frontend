@@ -21,6 +21,12 @@ export interface ResultadoAcomodo {
   piezasNoAcomodadas: number;
 }
 
+export type EstrategiaRotacion = "libre" | "sin-girar" | "girar-todo";
+
+export interface AlternativaAcomodo extends ResultadoAcomodo {
+  estrategiaRotacion: EstrategiaRotacion;
+}
+
 export const SEPARACION_CM = 0.3;
 
 interface PiezaExpandida {
@@ -140,6 +146,7 @@ function acomodarEnOrden(
   anchoDisponible: number,
   ordenar: (a: PiezaExpandida, b: PiezaExpandida) => number,
   criterio: "bottom-left" | "best-area",
+  estrategiaRotacion: EstrategiaRotacion,
 ): ResultadoAcomodo {
   const separacion = SEPARACION_CM;
   const lista = [...piezas].sort(ordenar);
@@ -166,15 +173,22 @@ function acomodarEnOrden(
     const orientaciones = [
       { ancho: pieza.ancho, alto: pieza.alto, rotada: false },
       { ancho: pieza.alto, alto: pieza.ancho, rotada: true },
-    ].filter(
-      (orientacion, indice, todas) =>
-        orientacion.ancho <= anchoDisponible &&
-        todas.findIndex(
+    ]
+      .filter(
+        (orientacion) =>
+          estrategiaRotacion === "libre" ||
+          (estrategiaRotacion === "sin-girar" && !orientacion.rotada) ||
+          (estrategiaRotacion === "girar-todo" && orientacion.rotada),
+      )
+      .filter((orientacion) => orientacion.ancho <= anchoDisponible)
+      .filter(
+        (orientacion, indice, todas) =>
+          todas.findIndex(
           (otra) =>
             otra.ancho === orientacion.ancho &&
             otra.alto === orientacion.alto,
-        ) === indice,
-    );
+          ) === indice,
+      );
 
     let mejor: CandidatoAcomodo | null = null;
     let anchoUsado = 0;
@@ -259,10 +273,10 @@ function acomodarEnOrden(
   };
 }
 
-export function acomodarPiezas(
+export function obtenerAlternativasAcomodo(
   piezas: PiezaCotizador[],
   anchoDisponible: number,
-): ResultadoAcomodo {
+): AlternativaAcomodo[] {
   if (
     !Number.isFinite(anchoDisponible) ||
     anchoDisponible <= 0 ||
@@ -276,12 +290,13 @@ export function acomodarPiezas(
         pieza.alto <= 0,
     )
   ) {
-    return {
+    return [{
       anchoDisponible,
       largoNecesario: 0,
       piezas: [],
       piezasNoAcomodadas: crearPiezas(piezas).length,
-    };
+      estrategiaRotacion: "libre",
+    }];
   }
 
   const lista = crearPiezas(piezas);
@@ -297,16 +312,75 @@ export function acomodarPiezas(
       b.area - a.area,
     (a: PiezaExpandida, b: PiezaExpandida) =>
       b.alto - a.alto || b.ancho - a.ancho,
+    (a: PiezaExpandida, b: PiezaExpandida) =>
+      b.ancho - a.ancho || b.area - a.area,
+    (a: PiezaExpandida, b: PiezaExpandida) =>
+      a.area - b.area ||
+      Math.max(b.ancho, b.alto) - Math.max(a.ancho, a.alto),
   ];
 
-  return ordenamientos
-    .flatMap((ordenar) => [
-      acomodarEnOrden(lista, anchoDisponible, ordenar, "bottom-left"),
-      acomodarEnOrden(lista, anchoDisponible, ordenar, "best-area"),
-    ])
+  const candidatos = (
+    ["libre", "sin-girar", "girar-todo"] as const
+  )
+    .flatMap((estrategiaRotacion) =>
+      ordenamientos.flatMap((ordenar) => [
+        {
+          ...acomodarEnOrden(
+            lista,
+            anchoDisponible,
+            ordenar,
+            "bottom-left",
+            estrategiaRotacion,
+          ),
+          estrategiaRotacion,
+        },
+        {
+          ...acomodarEnOrden(
+            lista,
+            anchoDisponible,
+            ordenar,
+            "best-area",
+            estrategiaRotacion,
+          ),
+          estrategiaRotacion,
+        },
+      ]),
+    )
     .sort(
       (a, b) =>
         a.piezasNoAcomodadas - b.piezasNoAcomodadas ||
         a.largoNecesario - b.largoNecesario,
-    )[0];
+    );
+
+  const maximoAcomodado = candidatos[0]?.piezas.length ?? 0;
+  const firmas = new Set<string>();
+
+  return candidatos.filter((candidato) => {
+    if (candidato.piezas.length !== maximoAcomodado) return false;
+    const firma = candidato.piezas
+      .map(
+        (pieza) =>
+          `${pieza.id}:${pieza.x.toFixed(3)},${pieza.y.toFixed(3)},${pieza.ancho},${pieza.alto}`,
+      )
+      .sort()
+      .join("|");
+    if (firmas.has(firma)) return false;
+    firmas.add(firma);
+    return true;
+  });
+}
+
+export function acomodarPiezas(
+  piezas: PiezaCotizador[],
+  anchoDisponible: number,
+): ResultadoAcomodo {
+  const mejorAcomodo = obtenerAlternativasAcomodo(piezas, anchoDisponible)[0];
+  if (mejorAcomodo) return mejorAcomodo;
+
+  return {
+    anchoDisponible,
+    largoNecesario: 0,
+    piezas: [],
+    piezasNoAcomodadas: crearPiezas(piezas).length,
+  };
 }

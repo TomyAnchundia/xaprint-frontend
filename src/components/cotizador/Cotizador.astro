@@ -11,7 +11,7 @@
 
   <div class="grid min-h-0 gap-4 xl:grid-cols-[minmax(280px,0.75fr)_minmax(420px,1.25fr)]">
     <div class="space-y-4">
-      <div class="rounded-xl border border-slate-200 bg-white p-4">
+      <div class="cotizador-panel rounded-xl border border-slate-200 bg-white p-4">
         <label class="block text-xs font-semibold text-slate-600">
           Servicio
         </label>
@@ -56,7 +56,7 @@
         </div>
       </div>
 
-      <div class="rounded-xl border border-slate-200 bg-white p-4">
+      <div class="cotizador-panel rounded-xl border border-slate-200 bg-white p-4">
         <div class="flex items-center justify-between gap-3">
           <h3 class="text-sm font-semibold text-slate-900">Imágenes</h3>
           <button
@@ -70,29 +70,60 @@
         <div id="cotizador-piezas" class="mt-3 space-y-2"></div>
       </div>
       <p class="text-xs text-slate-500">
-        La orientación se ajusta automáticamente; las piezas pueden rotarse 90° para aprovechar el ancho.
+        El acomodo compara distintas orientaciones. Usa «Cambiar acomodo» para revisar opciones.
       </p>
     </div>
 
     <div class="min-w-0 space-y-4">
-      <div class="rounded-xl border border-slate-200 bg-white p-4">
-        <div class="flex items-start justify-between gap-3">
-          <div>
+      <div class="cotizador-panel rounded-xl border border-slate-200 bg-white p-4">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div class="min-w-0">
             <h3 class="text-sm font-semibold text-slate-900">Acomodo</h3>
-            <p id="cotizador-resumen-acomodo" class="mt-1 text-xs text-slate-500">
+            <p
+              id="cotizador-resumen-acomodo"
+              class="mt-1 text-xs leading-5 text-slate-500"
+              aria-live="polite"
+            >
               Agrega medidas para calcular.
             </p>
+            <span
+              id="cotizador-ocupacion"
+              class="mt-2 inline-flex rounded-full bg-cyan-50 px-2.5 py-1 text-[11px] font-semibold text-cyan-800"
+            >
+              Ocupación estimada —
+            </span>
           </div>
-          <span
-            id="cotizador-separacion"
-            class="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600"
-          >
-            Separación 3 mm
-          </span>
+          <div class="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+            <span
+              id="cotizador-separacion"
+              class="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600"
+            >
+              Separación 3 mm
+            </span>
+            <button
+              id="cotizador-cambiar-acomodo"
+              type="button"
+              disabled
+              aria-label="Cambiar acomodo de las imágenes"
+              class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:border-cyan-200 hover:bg-cyan-50 hover:text-cyan-900 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <span class="material-symbols-rounded text-base" aria-hidden="true">
+                shuffle
+              </span>
+              Cambiar acomodo
+            </button>
+            <span
+              id="cotizador-alternativa"
+              class="w-full text-right text-[10px] text-slate-400 sm:w-auto"
+              aria-live="polite"
+            >
+              Agrega imágenes
+            </span>
+          </div>
         </div>
         <div
           id="cotizador-lienzo"
-          class="mt-4 flex min-h-64 items-center justify-center overflow-auto rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3"
+          class="cotizador-lienzo mt-4 flex min-h-64 items-center justify-center overflow-auto rounded-xl border border-slate-200 bg-slate-50 p-3"
         ></div>
         <div
           id="cotizador-leyenda"
@@ -110,15 +141,17 @@
           disabled
           class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          Descargar
+          Descargar imagen
         </button>
         <button
-          id="cotizador-compartir"
+          id="cotizador-copiar-imagen"
           type="button"
           disabled
+          aria-label="Copiar la cotización como imagen"
+          title="Copia la cotización como imagen para pegarla en un chat"
           class="rounded-lg bg-cyan-800 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
         >
-          Compartir
+          Copiar imagen
         </button>
       </div>
     </div>
@@ -127,11 +160,15 @@
 
 <script>
   import {
-    acomodarPiezas,
+    obtenerAlternativasAcomodo,
+    SEPARACION_CM,
+    type AlternativaAcomodo,
+    type EstrategiaRotacion,
     type PiezaCotizador,
   } from "../../utils/cotizador-layout";
   import { calcularPrecio } from "../../services/api";
   import { mostrarNotificacion } from "../../utils/notificaciones";
+  import { cargarLogoXaprintPng } from "../../utils/logo-xaprint";
 
   type ServicioCotizador = "UV" | "TEXTIL";
   interface OpcionCotizacion {
@@ -139,6 +176,7 @@
     ancho: number;
     largo: number;
     precio: number | null;
+    acomodo: AlternativaAcomodo;
   }
 
   const contenedorPiezas = document.getElementById("cotizador-piezas");
@@ -146,9 +184,16 @@
   const opcionesContenedor = document.getElementById("cotizador-opciones");
   const selectorAnchoTextil = document.getElementById("cotizador-ancho-textil");
   const resumenAcomodo = document.getElementById("cotizador-resumen-acomodo");
+  const ocupacionAcomodo = document.getElementById("cotizador-ocupacion");
+  const botonCambiarAcomodo = document.getElementById(
+    "cotizador-cambiar-acomodo",
+  ) as HTMLButtonElement | null;
+  const indicadorAlternativa = document.getElementById(
+    "cotizador-alternativa",
+  );
   const leyenda = document.getElementById("cotizador-leyenda");
   const botonAgregar = document.getElementById("cotizador-agregar");
-  const botonCompartir = document.getElementById("cotizador-compartir") as HTMLButtonElement | null;
+  const botonCopiarImagen = document.getElementById("cotizador-copiar-imagen") as HTMLButtonElement | null;
   const botonDescargar = document.getElementById("cotizador-descargar") as HTMLButtonElement | null;
 
   let servicioActual: ServicioCotizador = "UV";
@@ -159,6 +204,8 @@
   ];
   let opcionSeleccionada: OpcionCotizacion | null = null;
   let secuenciaRecalculo = 0;
+  let indiceAcomodoSeleccionado = 0;
+  let cantidadAcomodos = 0;
 
   const coloresGrupos = [
     { fondo: "#bfdbfe", borde: "#2563eb", texto: "#1e3a8a" },
@@ -214,7 +261,7 @@
     contenedorPiezas.innerHTML = piezas
       .map(
         (pieza, indice) => `
-          <div class="grid grid-cols-[64px_1fr_1fr_32px] items-end gap-2 rounded-lg border border-slate-100 p-2">
+          <div class="cotizador-pieza-row grid grid-cols-[64px_1fr_1fr_32px] items-end gap-2 rounded-lg border border-slate-100 p-2">
             <label class="text-[10px] font-semibold text-slate-500">
               Cantidad
               <input
@@ -306,7 +353,7 @@
   function svgAcomodo(
     ancho: number,
     largo: number,
-    resultado: ReturnType<typeof acomodarPiezas>,
+    resultado: ResultadoAcomodo,
   ): string {
     const margenIzquierdo = 42;
     const margenSuperior = 32;
@@ -376,8 +423,12 @@
         const y = origenY + pieza.y * escala;
         const anchoPieza = pieza.ancho * escala;
         const altoPieza = pieza.alto * escala;
+        const dimensionesOriginales = pieza.rotada
+          ? `${pieza.alto}×${pieza.ancho}`
+          : `${pieza.ancho}×${pieza.alto}`;
+        const mostrarId = anchoPieza >= 24 && altoPieza >= 18;
         const mostrarMedida =
-          anchoPieza >= 42 && altoPieza >= 24;
+          anchoPieza >= 50 && altoPieza >= 30;
         return `
           <rect
             x="${x.toFixed(2)}"
@@ -388,7 +439,21 @@
             fill="${color.fondo}"
             stroke="${color.borde}"
             stroke-width="1"
-          />
+          >
+            <title>Imagen ${pieza.id} · ${dimensionesOriginales} cm${pieza.rotada ? " · girada 90°" : ""}</title>
+          </rect>
+          ${
+            mostrarId
+              ? `<text
+                  x="${(x + 4).toFixed(2)}"
+                  y="${(y + 12).toFixed(2)}"
+                  font-family="Arial"
+                  font-size="9"
+                  font-weight="700"
+                  fill="${color.texto}"
+                >${pieza.id}</text>`
+              : ""
+          }
           ${
             mostrarMedida
               ? `<text
@@ -398,7 +463,7 @@
                   font-family="Arial"
                   font-size="${Math.min(12, Math.max(8, altoPieza * 0.16)).toFixed(1)}"
                   fill="${color.texto}"
-                >${pieza.rotada ? `${pieza.alto}×${pieza.ancho}` : `${pieza.ancho}×${pieza.alto}`}</text>`
+                >${pieza.ancho}×${pieza.alto}</text>`
               : ""
           }
         `;
@@ -436,30 +501,100 @@
     `;
   }
 
-  async function recalcular() {
+  function actualizarIndicadorAcomodo(
+    cantidad: number,
+    estrategia: EstrategiaRotacion = "libre",
+  ) {
+    cantidadAcomodos = cantidad;
+    const numero = indiceAcomodoSeleccionado + 1;
+    const nombreEstrategia =
+      estrategia === "sin-girar"
+        ? "Sin giro"
+        : estrategia === "girar-todo"
+          ? "Todas giradas"
+          : "Rotación automática";
+    const descripcion =
+      cantidad === 1
+        ? `Acomodo más compacto · ${nombreEstrategia}`
+        : `${indiceAcomodoSeleccionado === 0 ? "Más compacto" : nombreEstrategia} · ${numero}/${cantidad}`;
+
+    if (indicadorAlternativa) {
+      indicadorAlternativa.textContent =
+        cantidad > 0 ? descripcion : "Agrega imágenes";
+    }
+
+    if (botonCambiarAcomodo) {
+      botonCambiarAcomodo.disabled = cantidad < 2;
+      botonCambiarAcomodo.setAttribute(
+        "aria-label",
+        cantidad > 1
+          ? `Cambiar acomodo. ${descripcion}.`
+          : cantidad === 0
+            ? "Agrega medidas para habilitar otros acomodos"
+            : "No hay otro acomodo disponible",
+      );
+    }
+  }
+
+  async function recalcular(restablecerAcomodo = true) {
     const secuencia = ++secuenciaRecalculo;
+    if (restablecerAcomodo) indiceAcomodoSeleccionado = 0;
+    if (botonCopiarImagen) botonCopiarImagen.disabled = true;
+    if (botonDescargar) botonDescargar.disabled = true;
     const validas = obtenerPiezasValidas();
     if (!validas) {
       opcionSeleccionada = null;
+      actualizarIndicadorAcomodo(0);
       if (lienzo) lienzo.innerHTML = `<p class="text-sm text-slate-500">Ingresa cantidades y medidas válidas.</p>`;
       if (opcionesContenedor) opcionesContenedor.innerHTML = "";
       if (resumenAcomodo) resumenAcomodo.textContent = "Agrega medidas válidas.";
+      if (ocupacionAcomodo) ocupacionAcomodo.textContent = "Ocupación estimada —";
       if (leyenda) leyenda.innerHTML = "";
-      if (botonCompartir) botonCompartir.disabled = true;
-      if (botonDescargar) botonDescargar.disabled = true;
       return;
     }
 
     const anchos = [servicioActual === "UV" ? 29 : anchoSeleccionado];
     const resultados = anchos.map((ancho) => ({
       ancho,
-      acomodo: acomodarPiezas(validas, ancho),
+      alternativas: obtenerAlternativasAcomodo(validas, ancho),
     }));
+    const resultadoSeleccionado = resultados[0];
+    if (!resultadoSeleccionado) return;
+    indiceAcomodoSeleccionado = Math.min(
+      indiceAcomodoSeleccionado,
+      resultadoSeleccionado.alternativas.length - 1,
+    );
+    const acomodoActual =
+      resultadoSeleccionado.alternativas[indiceAcomodoSeleccionado];
+    if (!acomodoActual) return;
+    actualizarIndicadorAcomodo(
+      resultadoSeleccionado.alternativas.length,
+      acomodoActual.estrategiaRotacion,
+    );
+    const resultadosAcomodados = resultados.flatMap(
+      ({ ancho, alternativas }) => {
+        const acomodo = alternativas[indiceAcomodoSeleccionado];
+        return acomodo ? [{ ancho, acomodo }] : [];
+      },
+    );
+    if (resultadosAcomodados.length !== resultados.length) {
+      mostrarNotificacion(
+        "No se pudo generar una alternativa de acomodo.",
+        "error",
+      );
+      return;
+    }
 
     const cotizaciones = await Promise.all(
-      resultados.map(async ({ ancho, acomodo }) => {
+      resultadosAcomodados.map(async ({ ancho, acomodo }) => {
         if (acomodo.piezasNoAcomodadas > 0) {
-          return { servicio: servicioActual, ancho, largo: acomodo.largoNecesario, precio: null };
+          return {
+            servicio: servicioActual,
+            ancho,
+            largo: acomodo.largoNecesario,
+            precio: null,
+            acomodo,
+          };
         }
         try {
           const respuesta = await calcularPrecio({
@@ -477,9 +612,16 @@
             ancho,
             largo: acomodo.largoNecesario,
             precio: Number.isFinite(precio) ? precio : null,
+            acomodo,
           };
         } catch {
-          return { servicio: servicioActual, ancho, largo: acomodo.largoNecesario, precio: null };
+          return {
+            servicio: servicioActual,
+            ancho,
+            largo: acomodo.largoNecesario,
+            precio: null,
+            acomodo,
+          };
         }
       }),
     );
@@ -489,21 +631,48 @@
 
     const seleccionada = opcionSeleccionada;
     if (!seleccionada) return;
-    const acomodoSeleccionado = resultados.find(
-      (resultado) => resultado.ancho === seleccionada.ancho,
+    const acomodoSeleccionado = seleccionada.acomodo;
+    const cantidadTotal = validas.reduce(
+      (total, pieza) => total + pieza.cantidad,
+      0,
     );
-    if (!acomodoSeleccionado) return;
+    const areaAcomodada = acomodoSeleccionado.piezas.reduce(
+      (total, pieza) => total + pieza.ancho * pieza.alto,
+      0,
+    );
+    const ocupacion =
+      seleccionada.largo > 0
+        ? Math.min(
+            100,
+            Math.round(
+              (areaAcomodada /
+                (seleccionada.ancho * seleccionada.largo)) *
+                100,
+            ),
+          )
+        : 0;
 
     if (lienzo) {
       lienzo.innerHTML = svgAcomodo(
         seleccionada.ancho,
         seleccionada.largo,
-        acomodoSeleccionado.acomodo,
+        acomodoSeleccionado,
       );
     }
     if (resumenAcomodo) {
-      resumenAcomodo.textContent =
-        `${seleccionada.ancho} cm de ancho · ${seleccionada.largo.toFixed(2)} cm de largo`;
+      const noAcomodadas = acomodoSeleccionado.piezasNoAcomodadas;
+      const resumen = [
+        `${seleccionada.ancho} cm ancho × ${seleccionada.largo.toFixed(2)} cm largo`,
+        `${acomodoSeleccionado.piezas.length}/${cantidadTotal} piezas`,
+      ];
+      if (noAcomodadas > 0) resumen.push(`${noAcomodadas} sin colocar`);
+      resumenAcomodo.textContent = resumen.join(" · ");
+    }
+    if (ocupacionAcomodo) {
+      ocupacionAcomodo.textContent =
+        seleccionada.largo > 0
+          ? `Ocupación estimada ${ocupacion}%`
+          : "Ocupación estimada —";
     }
     if (leyenda) {
       leyenda.innerHTML = piezas
@@ -511,8 +680,12 @@
           const color = colorGrupo(Math.max(grupo.id - 1, 0));
           return `
             <span class="inline-flex items-center gap-1.5 text-[11px] text-slate-600">
-              <span class="h-3 w-3 rounded-sm border" style="background:${color.fondo};border-color:${color.borde}"></span>
-              ${grupo.cantidad} × ${grupo.ancho} × ${grupo.alto} cm
+              <span
+                class="inline-flex h-5 min-w-5 items-center justify-center rounded-full border px-1 text-[10px] font-bold"
+                style="background:${color.fondo};border-color:${color.borde};color:${color.texto}"
+                aria-hidden="true"
+              >${grupo.id}</span>
+              <span>${grupo.cantidad} × ${grupo.ancho} × ${grupo.alto} cm</span>
             </span>
           `;
         })
@@ -523,7 +696,7 @@
       opcionesContenedor.innerHTML = cotizaciones
         .map(
           (opcion) => `
-            <div class="rounded-xl border border-cyan-700 bg-cyan-50 px-4 py-3 text-left">
+            <div class="cotizador-opcion rounded-xl border border-cyan-700 bg-cyan-50 px-4 py-3 text-left">
               <span class="block text-xs font-semibold text-slate-500">
                 ${opcion.servicio === "UV" ? "UV" : "DTF Textil"} · ${opcion.ancho} cm
               </span>
@@ -539,39 +712,49 @@
         .join("");
     }
 
-    if (botonCompartir) botonCompartir.disabled = opcionSeleccionada.precio === null;
+    if (botonCopiarImagen) botonCopiarImagen.disabled = opcionSeleccionada.precio === null;
     if (botonDescargar) botonDescargar.disabled = opcionSeleccionada.precio === null;
   }
 
+  function dibujarTarjetaImagen(
+    contexto: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    ancho: number,
+    alto: number,
+    radio: number,
+  ) {
+    contexto.beginPath();
+    contexto.moveTo(x + radio, y);
+    contexto.lineTo(x + ancho - radio, y);
+    contexto.quadraticCurveTo(x + ancho, y, x + ancho, y + radio);
+    contexto.lineTo(x + ancho, y + alto - radio);
+    contexto.quadraticCurveTo(
+      x + ancho,
+      y + alto,
+      x + ancho - radio,
+      y + alto,
+    );
+    contexto.lineTo(x + radio, y + alto);
+    contexto.quadraticCurveTo(x, y + alto, x, y + alto - radio);
+    contexto.lineTo(x, y + radio);
+    contexto.quadraticCurveTo(x, y, x + radio, y);
+    contexto.closePath();
+    contexto.fill();
+    contexto.stroke();
+  }
+
   async function crearImagen(): Promise<Blob> {
-    if (!opcionSeleccionada) throw new Error("No hay una cotización seleccionada.");
+    const opcion = opcionSeleccionada;
+    if (!opcion) throw new Error("No hay una cotización seleccionada.");
     const validas = obtenerPiezasValidas();
     if (!validas) throw new Error("No hay piezas válidas.");
-    const canvas = document.createElement("canvas");
-    canvas.width = 900;
-    canvas.height = 900;
-    const contexto = canvas.getContext("2d");
-    if (!contexto) throw new Error("No se pudo preparar la imagen.");
 
-    contexto.fillStyle = "#f8fafc";
-    contexto.fillRect(0, 0, canvas.width, canvas.height);
-    contexto.fillStyle = "#0f172a";
-    contexto.font = "700 30px Arial";
-    contexto.fillText("Cotización de impresión", 40, 55);
-    contexto.font = "400 18px Arial";
-    contexto.fillStyle = "#475569";
-    contexto.fillText(
-      `${opcionSeleccionada.servicio === "UV" ? "UV" : "DTF Textil"} · ${opcionSeleccionada.ancho} cm`,
-      40,
-      88,
-    );
+    const logo = new Image();
+    logo.src = await cargarLogoXaprintPng();
+    await logo.decode();
 
-    const acomodo = acomodarPiezas(validas, opcionSeleccionada.ancho);
-    const svg = svgAcomodo(
-      opcionSeleccionada.ancho,
-      opcionSeleccionada.largo,
-      acomodo,
-    );
+    const svg = svgAcomodo(opcion.ancho, opcion.largo, opcion.acomodo);
     const svgUrl = URL.createObjectURL(
       new Blob([svg], { type: "image/svg+xml;charset=utf-8" }),
     );
@@ -582,33 +765,298 @@
     } finally {
       URL.revokeObjectURL(svgUrl);
     }
-    const escalaImagen = Math.min(
-      820 / imagenAcomodo.naturalWidth,
-      620 / imagenAcomodo.naturalHeight,
+
+    const anchoLienzo = 1080;
+    const escalaImagen = 2;
+    const margen = 56;
+    const anchoContenido = anchoLienzo - margen * 2;
+    const cantidadTotal = validas.reduce(
+      (total, pieza) => total + pieza.cantidad,
+      0,
     );
-    const anchoImagen = imagenAcomodo.naturalWidth * escalaImagen;
-    const altoImagen = imagenAcomodo.naturalHeight * escalaImagen;
-    contexto.drawImage(
-      imagenAcomodo,
-      (canvas.width - anchoImagen) / 2,
-      120,
-      anchoImagen,
-      altoImagen,
+    const separacionMm = Number((SEPARACION_CM * 10).toFixed(2));
+    const cantidadAcomodada = opcion.acomodo.piezas.length;
+    const areaAcomodada = opcion.acomodo.piezas.reduce(
+      (total, pieza) => total + pieza.ancho * pieza.alto,
+      0,
+    );
+    const ocupacion =
+      opcion.largo > 0
+        ? Math.min(
+            100,
+            Math.round(
+              (areaAcomodada / (opcion.ancho * opcion.largo)) * 100,
+            ),
+          )
+        : 0;
+    const anchoMaximoAcomodo = anchoContenido - 48;
+    const altoMaximoAcomodo = 560;
+    const escalaAcomodo = Math.min(
+      anchoMaximoAcomodo / imagenAcomodo.naturalWidth,
+      altoMaximoAcomodo / imagenAcomodo.naturalHeight,
+      1.8,
+    );
+    const anchoAcomodo = imagenAcomodo.naturalWidth * escalaAcomodo;
+    const altoAcomodo = imagenAcomodo.naturalHeight * escalaAcomodo;
+    const yVista = 324;
+    const altoVista = 64 + altoAcomodo + 20;
+    const filasDetalle = Math.ceil(validas.length / 2);
+    const yDetalle = yVista + altoVista + 24;
+    const altoDetalle = 62 + filasDetalle * 56 + 18;
+    const yTotal = yDetalle + altoDetalle + 24;
+    const altoTotal = 136;
+    const altoLienzo = yTotal + altoTotal + 56;
+    const canvas = document.createElement("canvas");
+    canvas.width = anchoLienzo * escalaImagen;
+    canvas.height = altoLienzo * escalaImagen;
+    const contexto = canvas.getContext("2d");
+    if (!contexto) throw new Error("No se pudo preparar la imagen.");
+    contexto.scale(escalaImagen, escalaImagen);
+
+    const fondo = contexto.createLinearGradient(
+      0,
+      0,
+      anchoLienzo,
+      altoLienzo,
+    );
+    fondo.addColorStop(0, "#eaf3f1");
+    fondo.addColorStop(1, "#f5f7fb");
+    contexto.fillStyle = fondo;
+    contexto.fillRect(0, 0, anchoLienzo, altoLienzo);
+    contexto.fillStyle = "#ffffff";
+    contexto.strokeStyle = "#e6eeeb";
+    contexto.lineWidth = 1;
+    dibujarTarjetaImagen(
+      contexto,
+      20,
+      20,
+      anchoLienzo - 40,
+      altoLienzo - 40,
+      22,
     );
 
-    contexto.fillStyle = "#0f172a";
-    contexto.font = "700 24px Arial";
+    contexto.drawImage(logo, margen, 38, 170, 35);
+    contexto.fillStyle = "#e7f4f0";
+    contexto.strokeStyle = "#e7f4f0";
+    dibujarTarjetaImagen(contexto, anchoLienzo - margen - 138, 40, 138, 32, 16);
+    contexto.fillStyle = "#176354";
+    contexto.font = "700 12px Arial";
+    contexto.textAlign = "center";
+    contexto.fillText("COTIZACIÓN", anchoLienzo - margen - 69, 61);
+
+    contexto.textAlign = "left";
+    contexto.fillStyle = "#173d38";
+    contexto.font = "700 30px Arial";
+    contexto.fillText("Cotización de impresión", margen, 118);
+    contexto.fillStyle = "#71817b";
+    contexto.font = "400 15px Arial";
     contexto.fillText(
-      `Largo: ${opcionSeleccionada.largo.toFixed(2)} cm`,
-      40,
-      795,
+      `${opcion.servicio === "UV" ? "UV" : "DTF Textil"} · ancho imprimible ${opcion.ancho} cm · medidas en cm`,
+      margen,
+      146,
     );
-    contexto.fillStyle = "#0e7490";
+    contexto.strokeStyle = "#e6eeeb";
+    contexto.beginPath();
+    contexto.moveTo(margen, 166);
+    contexto.lineTo(anchoLienzo - margen, 166);
+    contexto.stroke();
+
+    const separacionMetrica = 14;
+    const anchoMetrica =
+      (anchoContenido - separacionMetrica * 2) / 3;
+    const yMetrica = 184;
+    const altoMetrica = 112;
+    const metricas = [
+      {
+        etiqueta: "LARGO ESTIMADO",
+        valor: `${opcion.largo.toFixed(2)} cm`,
+        detalle: "Material requerido",
+      },
+      {
+        etiqueta: "PIEZAS ACOMODADAS",
+        valor: `${cantidadAcomodada}/${cantidadTotal}`,
+        detalle:
+          opcion.acomodo.piezasNoAcomodadas > 0
+            ? `${opcion.acomodo.piezasNoAcomodadas} sin colocar`
+            : "Todas las piezas colocadas",
+      },
+      {
+        etiqueta: "USO DEL MATERIAL",
+        valor: `${ocupacion}%`,
+        detalle: "Ocupación estimada",
+      },
+    ];
+    metricas.forEach((metrica, indice) => {
+      const x = margen + indice * (anchoMetrica + separacionMetrica);
+      contexto.fillStyle = "#ffffff";
+      contexto.strokeStyle = "#e6eeeb";
+      dibujarTarjetaImagen(
+        contexto,
+        x,
+        yMetrica,
+        anchoMetrica,
+        altoMetrica,
+        14,
+      );
+      contexto.textAlign = "left";
+      contexto.fillStyle = "#71817b";
+      contexto.font = "700 11px Arial";
+      contexto.fillText(metrica.etiqueta, x + 16, yMetrica + 27);
+      contexto.fillStyle = "#173d38";
+      contexto.font = "700 24px Arial";
+      contexto.fillText(metrica.valor, x + 16, yMetrica + 60);
+      contexto.fillStyle = "#71817b";
+      contexto.font = "400 12px Arial";
+      contexto.fillText(metrica.detalle, x + 16, yMetrica + 86);
+    });
+
+    const imagenX = (anchoLienzo - anchoAcomodo) / 2;
+    const imagenY = yVista + 58;
+    contexto.fillStyle = "#ffffff";
+    contexto.strokeStyle = "#e6eeeb";
+    dibujarTarjetaImagen(
+      contexto,
+      margen,
+      yVista,
+      anchoContenido,
+      altoVista,
+      16,
+    );
+    contexto.fillStyle = "#176354";
+    contexto.font = "700 13px Arial";
+    contexto.textAlign = "left";
+    contexto.fillText("VISTA DEL ACOMODO", margen + 20, yVista + 32);
+    contexto.fillStyle = "#71817b";
+    contexto.font = "400 12px Arial";
+    contexto.textAlign = "right";
+    contexto.fillText(
+      `Separación entre imágenes: ${separacionMm} mm`,
+      anchoLienzo - margen - 20,
+      yVista + 32,
+    );
+    contexto.drawImage(
+      imagenAcomodo,
+      imagenX,
+      imagenY,
+      anchoAcomodo,
+      altoAcomodo,
+    );
+
+    contexto.fillStyle = "#ffffff";
+    contexto.strokeStyle = "#e6eeeb";
+    dibujarTarjetaImagen(
+      contexto,
+      margen,
+      yDetalle,
+      anchoContenido,
+      altoDetalle,
+      16,
+    );
+    contexto.textAlign = "left";
+    contexto.fillStyle = "#176354";
+    contexto.font = "700 13px Arial";
+    contexto.fillText("DETALLE DE IMÁGENES", margen + 20, yDetalle + 30);
+    contexto.fillStyle = "#71817b";
+    contexto.font = "400 12px Arial";
+    contexto.textAlign = "right";
+    contexto.fillText(
+      `${validas.length} ${validas.length === 1 ? "tipo" : "tipos"} de imagen`,
+      anchoLienzo - margen - 20,
+      yDetalle + 30,
+    );
+
+    const cantidadAcomodadaPorGrupo = new Map<number, number>();
+    opcion.acomodo.piezas.forEach((pieza) => {
+      cantidadAcomodadaPorGrupo.set(
+        pieza.id,
+        (cantidadAcomodadaPorGrupo.get(pieza.id) ?? 0) + 1,
+      );
+    });
+    validas.forEach((grupo, indice) => {
+      const columna = indice % 2;
+      const fila = Math.floor(indice / 2);
+      const x = margen + 18 + columna * (anchoContenido / 2);
+      const y = yDetalle + 46 + fila * 56;
+      const color = colorGrupo(Math.max(grupo.id - 1, 0));
+      const cantidadColocada = cantidadAcomodadaPorGrupo.get(grupo.id) ?? 0;
+      contexto.fillStyle = "#f5f8f7";
+      contexto.strokeStyle = "#edf1ef";
+      dibujarTarjetaImagen(contexto, x, y, anchoContenido / 2 - 26, 48, 10);
+      contexto.beginPath();
+      contexto.arc(x + 20, y + 24, 9, 0, Math.PI * 2);
+      contexto.fillStyle = color.fondo;
+      contexto.fill();
+      contexto.strokeStyle = color.borde;
+      contexto.stroke();
+      contexto.textAlign = "center";
+      contexto.fillStyle = color.texto;
+      contexto.font = "700 9px Arial";
+      contexto.fillText(String(grupo.id), x + 20, y + 27);
+      contexto.textAlign = "left";
+      contexto.fillStyle = "#173d38";
+      contexto.font = "700 12px Arial";
+      contexto.fillText(`Imagen ${grupo.id}`, x + 36, y + 19);
+      contexto.fillStyle = "#71817b";
+      contexto.font = "400 11px Arial";
+      contexto.fillText(
+        `${grupo.cantidad} × ${grupo.ancho} × ${grupo.alto} cm · ${cantidadColocada} colocadas`,
+        x + 36,
+        y + 36,
+        anchoContenido / 2 - 76,
+      );
+    });
+
+    const degradadoTotal = contexto.createLinearGradient(
+      margen,
+      yTotal,
+      anchoLienzo - margen,
+      yTotal + altoTotal,
+    );
+    degradadoTotal.addColorStop(0, "#174c43");
+    degradadoTotal.addColorStop(1, "#176354");
+    contexto.fillStyle = degradadoTotal;
+    contexto.strokeStyle = degradadoTotal;
+    dibujarTarjetaImagen(
+      contexto,
+      margen,
+      yTotal,
+      anchoContenido,
+      altoTotal,
+      16,
+    );
+    contexto.textAlign = "left";
+    contexto.fillStyle = "#d5eee7";
+    contexto.font = "600 12px Arial";
+    contexto.fillText("TOTAL DE LA COTIZACIÓN", margen + 22, yTotal + 32);
+    contexto.fillStyle = "#ffffff";
+    contexto.font = "500 13px Arial";
+    contexto.fillText(
+      `${opcion.servicio === "UV" ? "UV" : "DTF Textil"} · ${opcion.ancho} cm de ancho · ${opcion.largo.toFixed(2)} cm de largo`,
+      margen + 22,
+      yTotal + 61,
+    );
+    contexto.fillStyle = "#d5eee7";
+    contexto.font = "400 12px Arial";
+    contexto.fillText(
+      `${cantidadAcomodada} de ${cantidadTotal} piezas · separación ${separacionMm} mm`,
+      margen + 22,
+      yTotal + 88,
+    );
+    contexto.textAlign = "right";
+    contexto.fillStyle = "#ffffff";
     contexto.font = "700 34px Arial";
     contexto.fillText(
-      `Precio: ${moneda(opcionSeleccionada.precio ?? 0)}`,
-      40,
-      845,
+      moneda(opcion.precio ?? 0),
+      anchoLienzo - margen - 22,
+      yTotal + 72,
+    );
+    contexto.fillStyle = "#71817b";
+    contexto.font = "400 11px Arial";
+    contexto.textAlign = "center";
+    contexto.fillText(
+      "Acomodo estimado según las medidas y cantidades indicadas.",
+      anchoLienzo / 2,
+      yTotal + altoTotal + 27,
     );
 
     return new Promise((resolve, reject) => {
@@ -619,38 +1067,37 @@
     });
   }
 
-  async function compartir() {
+  async function copiarImagen() {
     try {
-      if (botonCompartir) botonCompartir.disabled = true;
-      const imagen = await crearImagen();
-      const archivo = new File(
-        [imagen],
-        "cotizacion-impresion.png",
-        { type: "image/png" },
-      );
-      if (navigator.share && navigator.canShare?.({ files: [archivo] })) {
-        await navigator.share({
-          title: "Cotización de impresión",
-          text: `Largo: ${opcionSeleccionada?.largo.toFixed(2)} cm · Precio: ${moneda(opcionSeleccionada?.precio ?? 0)}`,
-          files: [archivo],
-        });
-      } else if (navigator.clipboard && typeof ClipboardItem !== "undefined") {
-        await navigator.clipboard.write([
-          new ClipboardItem({ "image/png": imagen }),
-        ]);
-        mostrarNotificacion("Cotización copiada al portapapeles.");
-      } else {
-        await descargarImagen();
-        mostrarNotificacion("La cotización se descargó.");
+      if (
+        !window.isSecureContext ||
+        !navigator.clipboard?.write ||
+        typeof ClipboardItem === "undefined"
+      ) {
+        throw new Error(
+          "Este navegador no permite copiar imágenes directamente. Usa «Descargar imagen».",
+        );
       }
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
+      if (botonCopiarImagen) botonCopiarImagen.disabled = true;
+      const imagenPromesa = crearImagen();
+      await navigator.clipboard.write([
+        new ClipboardItem({ "image/png": imagenPromesa }),
+      ]);
       mostrarNotificacion(
-        error instanceof Error ? error.message : "No se pudo compartir la cotización.",
+        "Imagen copiada. Ya puedes pegar la cotización en el chat con Ctrl+V.",
+      );
+    } catch (error) {
+      mostrarNotificacion(
+        error instanceof Error
+          ? error.message
+          : "No se pudo copiar la imagen de la cotización.",
         "error",
       );
     } finally {
-      if (botonCompartir) botonCompartir.disabled = opcionSeleccionada?.precio === null;
+      if (botonCopiarImagen) {
+        botonCopiarImagen.disabled =
+          !opcionSeleccionada || opcionSeleccionada.precio === null;
+      }
     }
   }
 
@@ -675,6 +1122,13 @@
     });
     renderizarPiezas();
     void recalcular();
+  });
+
+  botonCambiarAcomodo?.addEventListener("click", () => {
+    if (cantidadAcomodos < 2) return;
+    indiceAcomodoSeleccionado =
+      (indiceAcomodoSeleccionado + 1) % cantidadAcomodos;
+    void recalcular(false);
   });
 
   document
@@ -725,7 +1179,7 @@
       }),
     );
 
-  botonCompartir?.addEventListener("click", () => void compartir());
+  botonCopiarImagen?.addEventListener("click", () => void copiarImagen());
   botonDescargar?.addEventListener("click", () => {
     void descargarImagen().catch((error) =>
       mostrarNotificacion(

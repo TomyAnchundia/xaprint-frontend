@@ -265,7 +265,7 @@ import HistorialVacio from "./HistorialVacio.astro";
 
         const estadoClase =
           item.estado === "ENTREGADO"
-            ? "bg-emerald-700 text-white ring-emerald-600/20"
+            ? "bg-emerald-50 text-emerald-800 ring-emerald-600/20"
             : "bg-red-50 text-red-700 ring-red-600/20";
         const estadoPagoTexto =
           item.estadoPago === "PAGADO"
@@ -275,14 +275,14 @@ import HistorialVacio from "./HistorialVacio.astro";
               : "No pagado";
         const estadoPagoClase =
           item.estadoPago === "PAGADO"
-            ? "bg-emerald-700 text-white"
+            ? "bg-emerald-50 text-emerald-800"
             : item.estadoPago === "PARCIALMENTE_PAGADO"
               ? "bg-amber-50 text-amber-800"
               : "bg-slate-100 text-slate-600";
 
         return `
           <article
-            class="group rounded-xl border border-slate-200 border-l-4 ${item.estado === "ENTREGADO" ? "border-l-emerald-500" : "border-l-red-500"} bg-white p-4 shadow-sm transition duration-150 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
+            class="historial-item group rounded-xl border border-slate-200 border-l-4 ${item.estado === "ENTREGADO" ? "border-l-emerald-500" : "border-l-red-500"} bg-white p-4 shadow-sm transition duration-150 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
           >
             <div
               class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
@@ -294,12 +294,12 @@ import HistorialVacio from "./HistorialVacio.astro";
                   </span>
 
                   <span
-                    class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset ${estadoClase}"
+                    class="historial-estado-badge inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${estadoClase}"
                   >
                     ${estadoTexto}
                   </span>
                   <span
-                    class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${estadoPagoClase}"
+                    class="historial-pago-badge inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${estadoPagoClase}"
                   >
                     ${estadoPagoTexto}
                   </span>
@@ -315,8 +315,8 @@ import HistorialVacio from "./HistorialVacio.astro";
                 </p>
 
                 <div class="mt-2 flex flex-wrap gap-1.5 text-xs font-medium text-slate-600">
-                  <span class="rounded-md bg-slate-100 px-2 py-1">${servicio}</span>
-                  <span class="rounded-md bg-cyan-50 px-2 py-1 text-cyan-900">${medidas}</span>
+                  <span class="historial-servicio rounded-md bg-slate-100 px-2 py-1">${servicio}</span>
+                  <span class="historial-medidas rounded-md bg-cyan-50 px-2 py-1 text-cyan-900">${medidas}</span>
                 </div>
               </div>
 

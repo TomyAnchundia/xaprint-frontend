@@ -22,17 +22,17 @@ export const estados: Record<
 > = {
   REVISION: {
     label: "Revisión",
-    clase: "bg-slate-100 text-slate-700",
+    clase: "bg-amber-50 text-amber-800",
   },
 
   IMPRIMIENDO: {
     label: "Imprimiendo",
-    clase: "bg-blue-700 text-white shadow-sm ring-1 ring-blue-600",
+    clase: "bg-cyan-50 text-cyan-800",
   },
 
   LISTO: {
     label: "Listo",
-    clase: "bg-emerald-700 text-white",
+    clase: "bg-emerald-50 text-emerald-800",
   },
 
   ENTREGADO: {

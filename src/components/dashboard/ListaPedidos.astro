@@ -375,6 +375,27 @@
   >
     Registrar pago
   </button>
+  <div class="my-1 border-t border-slate-100"></div>
+  <button
+    type="button"
+    data-pedido-menu-accion="imagen"
+    class="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm font-medium text-cyan-800 transition hover:bg-cyan-50 focus:bg-cyan-50 focus:outline-none"
+    role="menuitem"
+  >
+    <svg
+      class="h-4 w-4 shrink-0"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      aria-hidden="true"
+    >
+      <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+      <circle cx="8.5" cy="8.5" r="1.5"></circle>
+      <path d="m21 15-5-5L5 21"></path>
+    </svg>
+    Generar y copiar imagen
+  </button>
   <button
     type="button"
     data-pedido-menu-accion="cancelar"
@@ -540,13 +561,11 @@
 <script>
   import { Popover } from "flowbite";
   import {
-    cambiarFiltrosPedidos,
     cargarMasPedidos,
     iniciarPedidosStore,
     obtenerEstadoPaginacionPedidos,
     suscribirsePedidos,
     suscribirsePaginacionPedidos,
-    type FiltrosStorePedidos,
   } from "../../services/pedidos-store";
 
   import type { EstadoPedido, Pedido } from "../../types/pedido";
@@ -750,12 +769,7 @@
   //   );
   // }
 
-  /*
-   * Obtiene los pedidos de hoy,
-   * aplica el filtro y posteriormente
-   * los ordena.
-   */
-
+  // Aplica estado, servicio y búsqueda a los pedidos que ya están cargados.
   function obtenerPedidosFiltrados(): Pedido[] {
     const pedidosFiltrados = obtenerPedidosFiltradosLista(
       pedidosActuales.filter((pedido) =>
@@ -775,16 +789,6 @@
     );
   }
 
-  function solicitarPedidosFiltrados() {
-    const filtros: FiltrosStorePedidos = {
-      estado: filtroActual,
-      servicio: filtroServicioActual,
-    };
-    void cambiarFiltrosPedidos(filtros).catch((errorApi: unknown) => {
-      console.error("No se pudieron cargar los pedidos filtrados:", errorApi);
-    });
-  }
-
   function normalizarTexto(valor: string): string {
     return valor
       .normalize("NFD")
@@ -794,6 +798,7 @@
 
   let pedidoMenuContextual: Pedido | null = null;
   let procesandoAccionContextual = false;
+  let procesandoImagenContextual = false;
   let accionContextualEnCurso: {
     pedidoId: number;
     accion: "avanzar" | "retroceder";
@@ -838,7 +843,13 @@
   }
 
   function abrirMenuContextual(pedido: Pedido, x: number, y: number) {
-    if (!menuContextual || procesandoAccionContextual) return;
+    if (
+      !menuContextual ||
+      procesandoAccionContextual ||
+      procesandoImagenContextual
+    ) {
+      return;
+    }
     pedidoMenuContextual = pedido;
     const usuario = obtenerUsuario();
     const acciones = {
@@ -1007,7 +1018,14 @@
     );
     const pedido = pedidoMenuContextual;
     const accion = boton?.dataset.pedidoMenuAccion;
-    if (!pedido || !accion || procesandoAccionContextual) return;
+    if (
+      !pedido ||
+      !accion ||
+      procesandoAccionContextual ||
+      procesandoImagenContextual
+    ) {
+      return;
+    }
 
     if (accion === "editar") {
       ocultarMenuContextual();
@@ -1016,6 +1034,60 @@
           detail: { id: pedido.id },
         }),
       );
+      return;
+    }
+    if (accion === "imagen") {
+      const seleccionados = obtenerPedidosSeleccionadosVisibles();
+      const pedidosImagen =
+        seleccionados.length > 0 ? seleccionados : [pedido];
+      const resumen = obtenerResumenImagenPedidos(pedidosImagen);
+      ocultarMenuContextual();
+      if (!resumen) {
+        const primerPedido = pedidosImagen[0];
+        const mismoCliente =
+          primerPedido &&
+          pedidosImagen.every(
+            (pedidoImagen) =>
+              pedidoImagen.cliente.id === primerPedido.cliente.id,
+          );
+        const todosConPrecio = pedidosImagen.every(
+          (pedidoImagen) => obtenerPrecioPedido(pedidoImagen) !== null,
+        );
+        mostrarNotificacion(
+          !mismoCliente
+            ? "Para generar la imagen, selecciona pedidos de un solo cliente."
+            : !todosConPrecio
+              ? "Hay pedidos sin precio confirmado; no se puede generar la imagen."
+              : "No se pudo preparar la imagen del resumen de pedidos.",
+          "error",
+        );
+        return;
+      }
+
+      procesandoImagenContextual = true;
+      try {
+        const resultado = await copiarImagenResumen(resumen);
+        const mensaje = resultado.copiada
+          ? "Imagen copiada. Ya puedes pegarla en el chat con Ctrl+V."
+          : `No se pudo copiar la imagen (${resultado.motivo ?? "el navegador no permitió acceder al portapapeles"}).`;
+        mostrarNotificacion(
+          mensaje,
+          resultado.copiada ? "success" : "error",
+        );
+      } catch (error) {
+        console.error(
+          "No se pudo generar la imagen del resumen de pedidos:",
+          error,
+        );
+        mostrarNotificacion(
+          error instanceof Error
+            ? `No se pudo generar la imagen: ${error.message}`
+            : "No se pudo generar la imagen del resumen de pedidos.",
+          "error",
+        );
+      } finally {
+        procesandoImagenContextual = false;
+      }
       return;
     }
     if (accion === "pago" || accion === "cancelar" || accion === "eliminar") {
@@ -1149,6 +1221,13 @@
           .toFixed(2),
       ),
     };
+  }
+
+  function copiarImagenResumen(resumen: ResumenPedidosImagen) {
+    return copiarImagenResumenPedidos(resumen, {
+      descargarSiNoSePuedeCopiar: false,
+      intentarEnContextoNoSeguro: true,
+    });
   }
 
   function obtenerPedidosSeleccionadosVisibles(): Pedido[] {
@@ -1827,10 +1906,7 @@
       return;
     }
 
-    const compartirPromesa = copiarImagenResumenPedidos(resumen, {
-      descargarSiNoSePuedeCopiar: false,
-      intentarEnContextoNoSeguro: true,
-    }).then(
+    const compartirPromesa = copiarImagenResumen(resumen).then(
       (resultado) => ({ resultado }),
       (error: unknown) => ({ error }),
     );
@@ -2043,7 +2119,6 @@
 
         pedidosSeleccionados.clear();
         filtroActual = filtro;
-        solicitarPedidosFiltrados();
 
         renderizarPedidos();
       });
@@ -2062,7 +2137,6 @@
 
         pedidosSeleccionados.clear();
         filtroServicioActual = filtro;
-        solicitarPedidosFiltrados();
         renderizarPedidos();
       });
     });
@@ -2071,7 +2145,6 @@
     const filtro = filtroPedidoMovil.value as FiltroPedido;
     pedidosSeleccionados.clear();
     filtroActual = filtro;
-    solicitarPedidosFiltrados();
     renderizarPedidos();
   });
 
@@ -2079,7 +2152,6 @@
     const filtro = filtroServicioMovil.value as FiltroServicioPedido;
     pedidosSeleccionados.clear();
     filtroServicioActual = filtro;
-    solicitarPedidosFiltrados();
     renderizarPedidos();
   });
 
