@@ -933,6 +933,120 @@
 
   if (menuContextual) document.body.append(menuContextual);
 
+  let pulsacionProlongada:
+    | {
+        pointerId: number;
+        pedidoId: number;
+        x: number;
+        y: number;
+        timer: number;
+      }
+    | undefined;
+  let pedidoClickSuprimido: number | undefined;
+  let ultimoMenuPorPulsacion:
+    | { pedidoId: number; timestamp: number }
+    | undefined;
+  let timerSuprimirClick: number | undefined;
+
+  function cancelarPulsacionProlongada() {
+    if (pulsacionProlongada) {
+      window.clearTimeout(pulsacionProlongada.timer);
+      pulsacionProlongada = undefined;
+    }
+  }
+
+  function suprimirClickDelPedido(pedidoId: number) {
+    pedidoClickSuprimido = pedidoId;
+    if (timerSuprimirClick !== undefined) {
+      window.clearTimeout(timerSuprimirClick);
+    }
+    timerSuprimirClick = window.setTimeout(() => {
+      pedidoClickSuprimido = undefined;
+      timerSuprimirClick = undefined;
+    }, 1000);
+  }
+
+  document.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (event.pointerType !== "touch" && event.pointerType !== "pen") return;
+      if (!(event.target instanceof Element)) return;
+      const pedido = obtenerPedidoDesdeElemento(event.target);
+      if (!pedido) return;
+
+      const control = event.target.closest(
+        "button, input, select, textarea, a",
+      );
+      if (control && !control.matches("[data-pedido-card-open]")) return;
+
+      cancelarPulsacionProlongada();
+      const pointerId = event.pointerId;
+      const { clientX: x, clientY: y } = event;
+      const timer = window.setTimeout(() => {
+        if (
+          procesandoAccionContextual ||
+          procesandoImagenContextual ||
+          !pulsacionProlongada
+        ) {
+          return;
+        }
+        ultimoMenuPorPulsacion = { pedidoId: pedido.id, timestamp: Date.now() };
+        suprimirClickDelPedido(pedido.id);
+        abrirMenuContextual(pedido, x, y);
+      }, 550);
+      pulsacionProlongada = { pointerId, pedidoId: pedido.id, x, y, timer };
+    },
+    true,
+  );
+
+  document.addEventListener(
+    "pointermove",
+    (event) => {
+      if (event.pointerId !== pulsacionProlongada?.pointerId) return;
+      if (
+        Math.hypot(
+          event.clientX - pulsacionProlongada.x,
+          event.clientY - pulsacionProlongada.y,
+        ) > 10
+      ) {
+        cancelarPulsacionProlongada();
+      }
+    },
+    true,
+  );
+
+  document.addEventListener(
+    "pointerup",
+    (event) => {
+      if (event.pointerId === pulsacionProlongada?.pointerId) {
+        cancelarPulsacionProlongada();
+      }
+    },
+    true,
+  );
+  document.addEventListener("pointercancel", cancelarPulsacionProlongada, true);
+
+  document.addEventListener(
+    "click",
+    (event) => {
+      if (
+        pedidoClickSuprimido === undefined ||
+        !(event.target instanceof Element) ||
+        obtenerPedidoDesdeElemento(event.target)?.id !== pedidoClickSuprimido
+      ) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      pedidoClickSuprimido = undefined;
+      if (timerSuprimirClick !== undefined) {
+        window.clearTimeout(timerSuprimirClick);
+        timerSuprimirClick = undefined;
+      }
+    },
+    true,
+  );
+
   document.addEventListener("contextmenu", (event) => {
     if (!(event.target instanceof Element)) return;
     const pedido = obtenerPedidoDesdeElemento(event.target);
@@ -944,6 +1058,19 @@
     if (control && !control.matches("[data-pedido-card-open]")) return;
 
     event.preventDefault();
+    if (
+      ultimoMenuPorPulsacion?.pedidoId === pedido.id &&
+      Date.now() - ultimoMenuPorPulsacion.timestamp < 1000
+    ) {
+      return;
+    }
+    const esPulsacionProlongada =
+      pulsacionProlongada?.pedidoId === pedido.id;
+    cancelarPulsacionProlongada();
+    if (esPulsacionProlongada) {
+      ultimoMenuPorPulsacion = { pedidoId: pedido.id, timestamp: Date.now() };
+      suprimirClickDelPedido(pedido.id);
+    }
     abrirMenuContextual(pedido, event.clientX, event.clientY);
   });
 
