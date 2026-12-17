@@ -68,26 +68,6 @@ export function formatearMedidas(pedido: Pedido): string {
   return `${pedido.ancho} × ${pedido.largo} cm`;
 }
 
-function fechaEsDeHoy(fecha: string | null): boolean {
-  if (!fecha) {
-    return false;
-  }
-
-  const fechaRegistro = new Date(fecha);
-  const fechaActual = new Date();
-
-  const formatoFecha = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Guayaquil",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
-
-  return (
-    formatoFecha.format(fechaRegistro) === formatoFecha.format(fechaActual)
-  );
-}
-
 export function obtenerPedidosFiltrados(
   pedidosActuales: Pedido[],
   filtroActual: FiltroPedido,
@@ -115,10 +95,7 @@ export function obtenerPedidosFiltrados(
         pedido.estado === "LISTO",
     );
   } else if (filtroActual === "ENTREGADO") {
-    pedidos = pedidos.filter(
-      (pedido) =>
-        pedido.estado === "ENTREGADO" && fechaEsDeHoy(pedido.updatedAt),
-    );
+    pedidos = pedidos.filter((pedido) => pedido.estado === "ENTREGADO");
   } else {
     pedidos = pedidos.filter((pedido) => pedido.estado === filtroActual);
   }

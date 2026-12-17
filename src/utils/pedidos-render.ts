@@ -227,12 +227,17 @@ export function crearFilaPedido(
       class="pedido-row group cursor-pointer transition-colors duration-150 ${accionEnCurso ? "bg-cyan-50/60" : ""} hover:bg-slate-100/70 focus-visible:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-700 active:bg-slate-200"
     >
       <td class="px-3 py-4">
-        <input
-          type="checkbox"
-          data-pedido-seleccion="${pedido.id}"
-          aria-label="Seleccionar pedido #${pedido.id}"
-          class="h-4 w-4 rounded border-slate-300 accent-cyan-700 focus:ring-cyan-600"
-        />
+        <label
+          data-pedido-selection-target
+          class="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg transition hover:bg-cyan-50 focus-within:ring-2 focus-within:ring-cyan-600 focus-within:ring-offset-1"
+        >
+          <input
+            type="checkbox"
+            data-pedido-seleccion="${pedido.id}"
+            aria-label="Seleccionar pedido #${pedido.id}"
+            class="h-5 w-5 rounded border-slate-300 accent-cyan-700 focus:ring-cyan-600"
+          />
+        </label>
       </td>
       <td class="px-5 py-4">
         <div class="flex items-center gap-2">
@@ -473,12 +478,17 @@ export function crearTarjetaPedido(
 
         <div class="flex shrink-0 flex-col items-center justify-between self-stretch">
           ${crearPopoverMensajes(pedido, true)}
-          <input
-            type="checkbox"
-            data-pedido-seleccion="${pedido.id}"
-            aria-label="Seleccionar pedido #${pedido.id}"
-            class="h-4 w-4 shrink-0 rounded border-slate-300 accent-cyan-700 focus:ring-cyan-600"
-          />
+          <label
+            data-pedido-selection-target
+            class="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg transition hover:bg-cyan-50 focus-within:ring-2 focus-within:ring-cyan-600 focus-within:ring-offset-1"
+          >
+            <input
+              type="checkbox"
+              data-pedido-seleccion="${pedido.id}"
+              aria-label="Seleccionar pedido #${pedido.id}"
+              class="h-5 w-5 rounded border-slate-300 accent-cyan-700 focus:ring-cyan-600"
+            />
+          </label>
         </div>
       </div>
     </article>
