@@ -29,6 +29,10 @@ type EventoDatosP2P =
 
 export type AreaTransferencia = "UV" | "TEXTIL31" | "TEXTIL58";
 
+export interface EstadoPresenciaEmpleados {
+  areas: AreaTransferencia[];
+}
+
 export interface SolicitudTransferencia {
   transferenciaId: string;
   area: AreaTransferencia;

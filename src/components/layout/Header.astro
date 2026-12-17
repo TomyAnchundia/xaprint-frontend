@@ -37,6 +37,54 @@ import Logo from "../Logo.astro";
   </div>
 
   <div class="flex items-center gap-2 sm:gap-3">
+    <div
+      id="presencia-empleados"
+      class="hidden items-center gap-1"
+      role="group"
+      aria-label="Empleados conectados por área"
+      aria-live="polite"
+    >
+      <span
+        data-presencia-area="UV"
+        class="flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-1.5 py-1 text-[10px] font-medium text-slate-500"
+        aria-label="UV: sin empleados conectados"
+        title="UV: sin empleados conectados"
+      >
+        <span
+          data-presencia-punto
+          class="h-1.5 w-1.5 rounded-full bg-slate-400"
+          aria-hidden="true"
+        ></span>
+        UV
+      </span>
+      <span
+        data-presencia-area="TEXTIL31"
+        class="flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-1.5 py-1 text-[10px] font-medium text-slate-500"
+        aria-label="Textil 31: sin empleados conectados"
+        title="Textil 31: sin empleados conectados"
+      >
+        <span
+          data-presencia-punto
+          class="h-1.5 w-1.5 rounded-full bg-slate-400"
+          aria-hidden="true"
+        ></span>
+        T31
+      </span>
+      <span
+        data-presencia-area="TEXTIL58"
+        class="flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-1.5 py-1 text-[10px] font-medium text-slate-500"
+        aria-label="Textil 58: sin empleados conectados"
+        title="Textil 58: sin empleados conectados"
+      >
+        <span
+          data-presencia-punto
+          class="h-1.5 w-1.5 rounded-full bg-slate-400"
+          aria-hidden="true"
+        ></span>
+        T58
+      </span>
+    </div>
+
     <!-- Estado de conexión -->
     <div
       id="estado-api"
@@ -127,6 +175,12 @@ import Logo from "../Logo.astro";
 
 <script>
   import { suscribirseConexion } from "../../services/pedidos-store";
+  import { obtenerUsuario } from "../../services/auth";
+  import {
+    suscribirseTransferencia,
+    type AreaTransferencia,
+    type EstadoPresenciaEmpleados,
+  } from "../../services/transferencias";
 
   const menuButton = document.getElementById("menu-button");
   const themeToggle = document.getElementById("theme-toggle");
@@ -207,4 +261,48 @@ import Logo from "../Logo.astro";
       estadoApiTexto.textContent = "Sin conexión";
     }
   });
+
+  const usuarioActual = obtenerUsuario();
+  const presenciaEmpleados = document.getElementById("presencia-empleados");
+  const nombresAreas: Record<AreaTransferencia, string> = {
+    UV: "UV",
+    TEXTIL31: "Textil 31",
+    TEXTIL58: "Textil 58",
+  };
+
+  if (usuarioActual?.rol === "ADMIN" && presenciaEmpleados) {
+    presenciaEmpleados.classList.remove("hidden");
+    presenciaEmpleados.classList.add("flex");
+
+    suscribirseTransferencia<EstadoPresenciaEmpleados>(
+      "presencia:empleados",
+      (estado) => {
+        const areasEnLinea = new Set(estado.areas);
+        presenciaEmpleados
+          .querySelectorAll<HTMLElement>("[data-presencia-area]")
+          .forEach((insignia) => {
+            const area = insignia.dataset
+              .presenciaArea as AreaTransferencia | undefined;
+            if (!area || !(area in nombresAreas)) return;
+
+            const enLinea = areasEnLinea.has(area);
+            const nombre = nombresAreas[area];
+            const descripcion = `${nombre}: ${
+              enLinea ? "hay empleados conectados" : "sin empleados conectados"
+            }`;
+            insignia.className = enLinea
+              ? "flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-1 text-[10px] font-medium text-emerald-800"
+              : "flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-1.5 py-1 text-[10px] font-medium text-slate-500";
+            insignia.setAttribute("aria-label", descripcion);
+            insignia.title = descripcion;
+            insignia
+              .querySelector("[data-presencia-punto]")
+              ?.classList.remove("bg-slate-400", "bg-emerald-500");
+            insignia
+              .querySelector("[data-presencia-punto]")
+              ?.classList.add(enLinea ? "bg-emerald-500" : "bg-slate-400");
+          });
+      },
+    );
+  }
 </script>
